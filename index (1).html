@@ -1,0 +1,1871 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyRadar TR Pro | Canlı ADS-B Uçak Takip ve Hava Trafiği Analiz Paneli</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #070d19;
+      --panel: #0f172a;
+      --panel-2: #162033;
+      --card: #1e293b;
+      --border: #2c3b52;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* TOP ATC COCKPIT BAR */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: linear-gradient(180deg, #111c33 0%, #0c1424 100%);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      z-index: 1200;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .radar-ring {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.2), transparent 70%);
+    }
+
+    .radar-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 10px var(--success);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    .brand-text h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pro-badge {
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      font-weight: 700;
+    }
+
+    .brand-text p {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .kpi-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      min-width: 104px;
+    }
+
+    .kpi span {
+      display: block;
+      font-size: 0.67rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .kpi strong {
+      font-size: 0.88rem;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .source-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      white-space: nowrap;
+    }
+
+    .source-pill.sim {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+    }
+
+    .chip-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .chip-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* MAIN LAYOUT */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 365px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      z-index: 900;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      background: #0a101f;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 9px 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .controls {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--panel-2);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.73rem;
+      color: var(--muted);
+    }
+
+    .field select,
+    .field input[type="text"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 0.82rem;
+      outline: none;
+      width: 100%;
+    }
+
+    .field select:focus,
+    .field input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .range-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.73rem;
+      color: var(--muted);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .toggles-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .check-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr;
+      gap: 6px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 7px;
+      padding: 7px 8px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); color: #062538; }
+    .btn.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn.warn { background: rgba(245, 158, 11, 0.2); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.5); }
+
+    .banner {
+      margin: 8px 12px 0;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 0.76rem;
+      line-height: 1.35;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .banner.info { background: rgba(56, 189, 248, 0.12); border: 1px solid var(--accent); color: #bae6fd; }
+    .banner.warn { background: rgba(245, 158, 11, 0.14); border: 1px solid var(--warn); color: #fde68a; }
+    .banner.error { background: rgba(239, 68, 68, 0.14); border: 1px solid var(--danger); color: #fecaca; }
+    .hidden { display: none !important; }
+
+    .list-meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .flight-list {
+      list-style: none;
+      overflow-y: auto;
+      flex: 1;
+      padding: 0 10px 12px;
+    }
+
+    .flight-card {
+      background: var(--card);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+
+    .flight-card:hover,
+    .flight-card.selected {
+      border-color: var(--accent);
+      background: #26354d;
+    }
+
+    .fc-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3px;
+    }
+
+    .fc-callsign {
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .star-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 0.95rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .star-btn.starred {
+      color: #facc15;
+    }
+
+    .fc-airline {
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fc-bottom {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .phase-tag {
+      font-size: 0.67rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .phase-climb { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+    .phase-desc { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
+    .phase-cruise { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    .phase-ground { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+
+    /* MAP AREA */
+    .map-stage {
+      flex: 1;
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #070d19;
+    }
+
+    .map-floating-tools {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 1000;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(8px);
+      padding: 6px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+    }
+
+    .map-floating-tools select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.75rem;
+    }
+
+    .legend-box {
+      position: absolute;
+      left: 12px;
+      bottom: 22px;
+      z-index: 1000;
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.71rem;
+      color: var(--muted);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    /* FLIGHT DETAIL CARD */
+    .detail-card {
+      position: absolute;
+      right: 14px;
+      bottom: 22px;
+      width: 330px;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 13px;
+      z-index: 1050;
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.55);
+    }
+
+    .detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 8px;
+    }
+
+    .detail-header h3 {
+      font-size: 1.1rem;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .detail-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 1.3rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0;
+      padding: 8px;
+      background: var(--panel-2);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .detail-grid span {
+      display: block;
+      font-size: 0.67rem;
+      color: var(--muted);
+    }
+
+    .detail-grid strong {
+      font-size: 0.83rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .nearest-box {
+      font-size: 0.74rem;
+      color: #cbd5e1;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 7px;
+      padding: 6px 8px;
+      margin-bottom: 9px;
+    }
+
+    .detail-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    /* ANALYTICS DRAWER */
+    .analytics-panel {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 13, 25, 0.97);
+      z-index: 1100;
+      overflow-y: auto;
+      padding: 18px;
+    }
+
+    .analytics-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .chart-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .chart-card h4 {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .chart-wrap {
+      height: 210px;
+      position: relative;
+    }
+
+    .top-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      background: var(--panel);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .top-table th,
+    .top-table td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .top-table th {
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 0.74rem;
+    }
+
+    .plane-marker {
+      background: transparent;
+      border: none;
+    }
+
+    .airport-badge {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #a855f7;
+      color: #e9d5ff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+      white-space: nowrap;
+      text-align: center;
+    }
+
+    @media (max-width: 860px) {
+      body { height: auto; overflow: auto; }
+      .workspace { flex-direction: column-reverse; }
+      .sidebar { width: 100%; max-height: 480px; }
+      .map-stage { height: 62vh; }
+      .detail-card { width: calc(100% - 24px); right: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="radar-ring"><span class="radar-dot"></span></div>
+      <div class="brand-text">
+        <h1>SkyRadar TR <span class="pro-badge">PRO</span></h1>
+        <p>Canlı ADS-B Hava Trafiği & Telemetri Paneli</p>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi"><span>Aktif Uçak</span><strong id="kpi-total">0</strong></div>
+      <div class="kpi"><span>Havada / Yerde</span><strong id="kpi-air-gnd">0 / 0</strong></div>
+      <div class="kpi"><span>Ort. İrtifa</span><strong id="kpi-avg-alt">-</strong></div>
+      <div class="kpi"><span>Maks. İrtifa</span><strong id="kpi-max-alt">-</strong></div>
+      <div class="kpi"><span>Maks. Hız</span><strong id="kpi-max-spd">-</strong></div>
+    </div>
+
+    <div class="top-actions">
+      <span id="source-badge" class="source-pill">BAĞLANIYOR...</span>
+      <button id="unit-toggle" class="chip-btn" title="Metrik ve Havacılık birimleri arası geçiş">Birim: Metrik (m · km/s)</button>
+      <button id="analytics-toggle" class="chip-btn">📊 Analitik Paneli</button>
+      <button id="export-csv" class="chip-btn">CSV</button>
+      <button id="export-json" class="chip-btn">JSON</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="all">Tüm Uçuşlar</button>
+        <button class="tab-btn" data-tab="watchlist">★ Takip (<span id="watch-count">0</span>)</button>
+        <button class="tab-btn" data-tab="tr">🇹🇷 TR Havayolları</button>
+      </div>
+
+      <div class="controls">
+        <div class="row-2">
+          <label class="field">
+            <span>Hava Sahası Bölgesi</span>
+            <select id="region-select">
+              <option value="turkey" selected>Türkiye Genel</option>
+              <option value="marmara">Marmara & İstanbul</option>
+              <option value="aegean">Ege & Akdeniz</option>
+              <option value="anatolia">İç Anadolu & Ankara</option>
+              <option value="europe">Avrupa Merkez</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Uçuş Fazı</span>
+            <select id="phase-select">
+              <option value="all" selected>Tüm Fazlar</option>
+              <option value="climb">Tırmanan (↑)</option>
+              <option value="desc">Alçalan (↓)</option>
+              <option value="cruise">Düz Uçuş (→)</option>
+              <option value="ground">Yerde</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            <span>Ara (Çağrı / Şirket / ICAO)</span>
+            <input type="text" id="search-input" placeholder="THY, PGT, SXS, AYT..." />
+          </label>
+          <label class="field">
+            <span>Sıralama</span>
+            <select id="sort-select">
+              <option value="alt-desc" selected>İrtifa (Yüksek → Düşük)</option>
+              <option value="spd-desc">Hız (Yüksek → Düşük)</option>
+              <option value="call-asc">Çağrı Kodu (A → Z)</option>
+            </select>
+          </label>
+        </div>
+
+        <div>
+          <div class="range-header">
+            <span>Minimum İrtifa Filtresi</span>
+            <strong id="min-alt-label">0 m</strong>
+          </div>
+          <input type="range" id="min-alt-range" min="0" max="12000" step="500" value="0" />
+        </div>
+
+        <div class="toggles-row">
+          <label class="check-label">
+            <input type="checkbox" id="airborne-only" />
+            <span>Sadece havadakiler</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" id="auto-refresh" checked />
+            <span>Oto-yenile (<span id="countdown-el">15</span>s)</span>
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button id="refresh-btn" class="btn primary">Canlı Yenile</button>
+          <button id="scan-bounds-btn" class="btn secondary">Bu Alanı Tara</button>
+          <button id="sim-btn" class="btn warn">Simülasyon</button>
+        </div>
+      </div>
+
+      <div id="status-banner" class="banner info hidden"></div>
+
+      <div class="list-meta-bar">
+        <span id="visible-label">0 uçuş listeleniyor</span>
+        <span id="updated-label">Son: -</span>
+      </div>
+
+      <ul id="flight-list" class="flight-list"></ul>
+    </aside>
+
+    <section class="map-stage">
+      <div id="map"></div>
+
+      <div class="map-floating-tools">
+        <select id="tile-select" title="Harita Altlığı">
+          <option value="dark" selected>Koyu Radar</option>
+          <option value="osm">Standart Harita</option>
+          <option value="sat">Uydu Görüntüsü</option>
+          <option value="light">Açık Tema</option>
+        </select>
+        <button id="airports-toggle" class="chip-btn active">🛫 12 TR Havalimanı</button>
+        <button id="trails-toggle" class="chip-btn active">〰️ Rota & İz</button>
+      </div>
+
+      <div class="legend-box">
+        <div class="legend-item"><span class="dot-swatch" style="background:#38bdf8"></span>&gt; 9.000 m</div>
+        <div class="legend-item"><span class="dot-swatch" style="background:#22c55e"></span>4.000–9.000 m</div>
+        <div class="legend-item"><span class="dot-swatch" style="background:#f59e0b"></span>&lt; 4.000 m</div>
+        <div class="legend-item"><span class="dot-swatch" style="background:#94a3b8"></span>Yerde</div>
+      </div>
+
+      <div id="detail-card" class="detail-card hidden">
+        <div class="detail-header">
+          <div>
+            <h3>
+              <span id="d-callsign">-</span>
+              <button id="d-star-btn" class="star-btn" title="Takip listesine ekle">★</button>
+            </h3>
+            <div class="detail-sub" id="d-airline">-</div>
+          </div>
+          <button id="close-detail" class="close-btn" aria-label="Kapat">×</button>
+        </div>
+
+        <div class="detail-grid">
+          <div><span>ICAO24 / Squawk</span><strong id="d-icao">-</strong></div>
+          <div><span>Ülke / Kayıt</span><strong id="d-country">-</strong></div>
+          <div><span>İrtifa</span><strong id="d-alt">-</strong></div>
+          <div><span>Yer Hızı / Mach</span><strong id="d-speed">-</strong></div>
+          <div><span>Baş Açısı (Yön)</span><strong id="d-heading">-</strong></div>
+          <div><span>Dikey Hız / Faz</span><strong id="d-vrate">-</strong></div>
+        </div>
+
+        <div class="nearest-box" id="d-nearest">En yakın havalimanı hesaplanıyor...</div>
+
+        <div class="detail-actions">
+          <button id="lock-cam-btn" class="chip-btn">🎯 Kamerayı Kilitle</button>
+          <button id="copy-summary-btn" class="chip-btn">📋 Özeti Kopyala</button>
+        </div>
+      </div>
+
+      <div id="analytics-panel" class="analytics-panel hidden">
+        <div class="analytics-top">
+          <div>
+            <h2>Canlı Hava Trafiği Analitik Paneli</h2>
+            <p style="font-size:0.8rem;color:var(--muted);">Ekrandaki filtrelenmiş uçuş verilerinden anlık üretilir</p>
+          </div>
+          <button id="close-analytics" class="btn primary">Haritaya Dön</button>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <h4>İrtifa Katmanı Dağılımı</h4>
+            <div class="chart-wrap"><canvas id="chart-alt"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Uçuş Fazı Yoğunluğu</h4>
+            <div class="chart-wrap"><canvas id="chart-phase"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>En Aktif Havayolları (İlk 6)</h4>
+            <div class="chart-wrap"><canvas id="chart-airline"></canvas></div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h4>En Yüksek Hızlı 5 Uçuş</h4>
+          <table class="top-table">
+            <thead>
+              <tr>
+                <th>Çağrı Kodu</th>
+                <th>Havayolu</th>
+                <th>İrtifa</th>
+                <th>Hız</th>
+                <th>Yön</th>
+              </tr>
+            </thead>
+            <tbody id="fastest-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const REGIONS = {
+      turkey: { name: "Türkiye Genel", center: [39.0, 35.2], zoom: 6, radiusNm: 250, bbox: { lamin: 35.8, lomin: 25.5, lamax: 42.3, lomax: 45.0 } },
+      marmara: { name: "Marmara & İstanbul", center: [40.95, 29.0], zoom: 8, radiusNm: 140, bbox: { lamin: 39.8, lomin: 26.5, lamax: 42.0, lomax: 31.2 } },
+      aegean: { name: "Ege & Akdeniz", center: [37.5, 29.5], zoom: 7, radiusNm: 190, bbox: { lamin: 36.0, lomin: 26.0, lamax: 39.2, lomax: 33.5 } },
+      anatolia: { name: "İç Anadolu & Ankara", center: [39.6, 33.2], zoom: 7, radiusNm: 180, bbox: { lamin: 37.5, lomin: 30.0, lamax: 41.2, lomax: 36.8 } },
+      europe: { name: "Avrupa Merkez", center: [48.5, 11.5], zoom: 5, radiusNm: 250, bbox: { lamin: 43.0, lomin: 2.0, lamax: 54.0, lomax: 20.0 } }
+    };
+
+    const TR_AIRPORTS = [
+      { code: "IST", name: "İstanbul Havalimanı", lat: 41.2753, lon: 28.7519 },
+      { code: "SAW", name: "Sabiha Gökçen", lat: 40.8986, lon: 29.3092 },
+      { code: "ESB", name: "Ankara Esenboğa", lat: 40.1281, lon: 32.9951 },
+      { code: "AYT", name: "Antalya Havalimanı", lat: 36.8987, lon: 30.8005 },
+      { code: "ADB", name: "İzmir Adnan Menderes", lat: 38.2924, lon: 27.1570 },
+      { code: "COV", name: "Çukurova Uluslararası", lat: 36.8975, lon: 35.0694 },
+      { code: "TZX", name: "Trabzon Havalimanı", lat: 40.9951, lon: 39.7897 },
+      { code: "DLM", name: "Dalaman Havalimanı", lat: 36.7131, lon: 28.7925 },
+      { code: "BJV", name: "Milas-Bodrum", lat: 37.2506, lon: 27.6643 },
+      { code: "AOE", name: "Eskişehir Hasan Polatkan", lat: 39.8099, lon: 30.5194 },
+      { code: "GZT", name: "Gaziantep Havalimanı", lat: 36.9472, lon: 37.4787 },
+      { code: "ASR", name: "Kayseri Erkilet", lat: 38.7704, lon: 35.4954 }
+    ];
+
+    const AIRLINE_MAP = {
+      THY: { name: "Turkish Airlines", tr: true },
+      TKJ: { name: "AJet", tr: true },
+      PGT: { name: "Pegasus Airlines", tr: true },
+      SXS: { name: "SunExpress", tr: true },
+      CAI: { name: "Corendon Airlines", tr: true },
+      FHY: { name: "Freebird Airlines", tr: true },
+      TWI: { name: "Tailwind Airlines", tr: true },
+      MNB: { name: "MNG Airlines", tr: true },
+      ULS: { name: "ULS Airlines Cargo", tr: true },
+      DLH: { name: "Lufthansa", tr: false },
+      BAW: { name: "British Airways", tr: false },
+      AFR: { name: "Air France", tr: false },
+      KLM: { name: "KLM Royal Dutch", tr: false },
+      UAE: { name: "Emirates", tr: false },
+      QTR: { name: "Qatar Airways", tr: false },
+      ETD: { name: "Etihad Airways", tr: false },
+      SWR: { name: "Swiss International", tr: false },
+      AUA: { name: "Austrian Airlines", tr: false },
+      RYR: { name: "Ryanair", tr: false },
+      WZZ: { name: "Wizz Air", tr: false },
+      EZY: { name: "easyJet", tr: false },
+      LOT: { name: "LOT Polish Airlines", tr: false },
+      AEE: { name: "Aegean Airlines", tr: false },
+      SVA: { name: "Saudia", tr: false }
+    };
+
+    const TILE_LAYERS = {
+      dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        maxZoom: 18
+      }),
+      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap",
+        maxZoom: 18
+      }),
+      sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "&copy; Esri World Imagery",
+        maxZoom: 18
+      }),
+      light: L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        maxZoom: 18
+      })
+    };
+
+    // Harita kurulumu
+    const map = L.map("map", { zoomControl: true }).setView(REGIONS.turkey.center, REGIONS.turkey.zoom);
+    let currentTile = TILE_LAYERS.dark.addTo(map);
+
+    // Harita karoları yavaş yüklenirse bile Türkiye kıyı şeridi ve radar halkaları görünsün
+    const radarOverlayLayer = L.layerGroup().addTo(map);
+    const turkeyOutline = [
+      [41.95, 28.0], [41.25, 29.0], [41.15, 31.2], [42.02, 35.1], [41.05, 37.8],
+      [41.02, 39.7], [41.52, 41.5], [41.10, 43.5], [39.70, 44.6], [37.35, 44.5],
+      [37.10, 42.3], [36.85, 38.8], [36.65, 36.2], [36.10, 35.9], [36.80, 34.6],
+      [36.12, 33.4], [36.85, 31.2], [36.25, 29.9], [36.70, 28.6], [37.05, 27.3],
+      [38.40, 26.4], [39.55, 26.1], [40.45, 26.7], [40.95, 27.5], [41.70, 26.4],
+      [41.95, 28.0]
+    ];
+    L.polygon(turkeyOutline, {
+      color: "#38bdf8",
+      weight: 1.5,
+      opacity: 0.55,
+      fillColor: "#0f2942",
+      fillOpacity: 0.28
+    }).addTo(radarOverlayLayer);
+
+    [150000, 350000, 550000].forEach((r) => {
+      L.circle([39.0, 35.2], {
+        radius: r,
+        color: "#38bdf8",
+        weight: 1,
+        opacity: 0.2,
+        dashArray: "4, 6",
+        fill: false
+      }).addTo(radarOverlayLayer);
+    });
+
+    const planesLayer = L.layerGroup().addTo(map);
+    const airportsLayer = L.layerGroup().addTo(map);
+    const trailsLayer = L.layerGroup().addTo(map);
+
+    // Boyut değişimlerinde harita kırılmasını önle
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById("map"));
+    }
+    setTimeout(() => map.invalidateSize(), 250);
+
+    // Havalimanı işaretçilerini oluştur
+    function renderAirports() {
+      airportsLayer.clearLayers();
+      TR_AIRPORTS.forEach((ap) => {
+        const icon = L.divIcon({
+          className: "plane-marker",
+          iconSize: [38, 18],
+          iconAnchor: [19, 9],
+          html: `<div class="airport-badge">${ap.code}</div>`
+        });
+        L.marker([ap.lat, ap.lon], { icon })
+          .bindTooltip(`${ap.code} — ${ap.name}`, { direction: "top" })
+          .addTo(airportsLayer);
+      });
+    }
+    renderAirports();
+
+    // Durum değişkenleri
+    let allFlights = [];
+    let selectedIcao = null;
+    let activeTab = "all";
+    let useAviationUnits = false;
+    let isSimMode = false;
+    let lockCamera = false;
+    let showAirports = true;
+    let showTrails = true;
+    let countdown = 15;
+    let simTimer = null;
+    const trailHistory = new Map();
+    const chartInstances = {};
+
+    // Güvenli localStorage erişimi
+    function loadWatchlist() {
+      try {
+        const raw = localStorage.getItem("skyradar_watchlist");
+        return raw ? new Set(JSON.parse(raw)) : new Set(["4ba9c1", "4baa04"]);
+      } catch (e) {
+        return new Set(["4ba9c1", "4baa04"]);
+      }
+    }
+
+    function saveWatchlist(set) {
+      try {
+        localStorage.setItem("skyradar_watchlist", JSON.stringify([...set]));
+      } catch (e) {}
+    }
+
+    const watchlist = loadWatchlist();
+
+    // DOM Referansları
+    const sourceBadge = document.getElementById("source-badge");
+    const statusBanner = document.getElementById("status-banner");
+    const flightListEl = document.getElementById("flight-list");
+    const detailCard = document.getElementById("detail-card");
+    const analyticsPanel = document.getElementById("analytics-panel");
+
+    function showBanner(msg, type = "info", showRetry = false) {
+      statusBanner.className = `banner ${type}`;
+      statusBanner.innerHTML = "";
+      const span = document.createElement("span");
+      span.textContent = msg;
+      statusBanner.appendChild(span);
+
+      if (showRetry) {
+        const btn = document.createElement("button");
+        btn.className = "chip-btn";
+        btn.textContent = "Canlı API'yi Tekrar Dene";
+        btn.onclick = () => fetchLiveFlights();
+        statusBanner.appendChild(btn);
+      }
+    }
+
+    function hideBanner() {
+      statusBanner.className = "banner hidden";
+    }
+
+    function detectAirline(callsign) {
+      const prefix = (callsign || "").replace(/[^A-Z]/gi, "").slice(0, 3).toUpperCase();
+      if (AIRLINE_MAP[prefix]) return AIRLINE_MAP[prefix];
+      return { name: prefix ? `${prefix} Operatörü` : "Özel / Genel Havacılık", tr: false };
+    }
+
+    function getFlightPhase(f) {
+      if (f.onGround) return { key: "ground", label: "Yerde", cls: "phase-ground" };
+      if (f.verticalRate > 1.5) return { key: "climb", label: "Tırmanıyor ↑", cls: "phase-climb" };
+      if (f.verticalRate < -1.5) return { key: "desc", label: "Alçalıyor ↓", cls: "phase-desc" };
+      return { key: "cruise", label: "Düz Uçuş →", cls: "phase-cruise" };
+    }
+
+    function formatAltitude(m) {
+      if (!Number.isFinite(m) || m <= 0) return "0 " + (useAviationUnits ? "ft" : "m");
+      if (useAviationUnits) {
+        return `${Math.round(m * 3.28084).toLocaleString("tr-TR")} ft`;
+      }
+      return `${Math.round(m).toLocaleString("tr-TR")} m`;
+    }
+
+    function formatSpeed(ms) {
+      if (!Number.isFinite(ms) || ms <= 0) return "0 " + (useAviationUnits ? "kt" : "km/s");
+      if (useAviationUnits) {
+        return `${Math.round(ms * 1.94384)} kt`;
+      }
+      return `${Math.round(ms * 3.6)} km/s`;
+    }
+
+    function calcMach(ms, altM) {
+      const tempK = Math.max(216.65, 288.15 - 0.0065 * Math.max(0, altM || 0));
+      const speedOfSound = Math.sqrt(1.4 * 287.05 * tempK);
+      return (ms / speedOfSound).toFixed(2);
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function getBearing(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const toDeg = (r) => (r * 180) / Math.PI;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return (Math.round(toDeg(Math.atan2(y, x))) + 360) % 360;
+    }
+
+    function findNearestAirport(lat, lon) {
+      let best = TR_AIRPORTS[0];
+      let minD = Infinity;
+      TR_AIRPORTS.forEach((ap) => {
+        const d = haversineKm(lat, lon, ap.lat, ap.lon);
+        if (d < minD) {
+          minD = d;
+          best = ap;
+        }
+      });
+      const brg = getBearing(best.lat, best.lon, lat, lon);
+      return { airport: best, distKm: Math.round(minD), bearing: brg };
+    }
+
+    function recordTrail(flight) {
+      const pts = trailHistory.get(flight.icao24) || [];
+      const last = pts[pts.length - 1];
+      if (!last || last[0] !== flight.lat || last[1] !== flight.lon) {
+        pts.push([flight.lat, flight.lon]);
+        if (pts.length > 25) pts.shift();
+        trailHistory.set(flight.icao24, pts);
+      }
+    }
+
+    // 4 saniyelik zaman aşımı destekli fetch
+    async function fetchWithTimeout(url, timeoutMs = 4000) {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(id);
+        return res;
+      } catch (err) {
+        clearTimeout(id);
+        throw err;
+      }
+    }
+
+    function normalizeAdsbV2(acList) {
+      return (acList || [])
+        .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon))
+        .map((a) => {
+          const onGround = a.alt_baro === "ground" || a.alt_baro === 0;
+          const altFt = onGround ? 0 : Number(a.alt_baro ?? a.alt_geom ?? 0);
+          const gsKt = Number(a.gs ?? 0);
+          const vRateFpm = Number(a.baro_rate ?? a.geom_rate ?? 0);
+          const callsign = (a.flight || "").trim() || (a.r || a.hex || "UNKNOWN").toUpperCase();
+          const info = detectAirline(callsign);
+          return {
+            icao24: String(a.hex || "").toLowerCase(),
+            callsign,
+            airline: info.name,
+            isTrAirline: info.tr,
+            country: a.r && a.r.startsWith("TC-") ? "Türkiye" : (a.ownOp || "Uluslararası"),
+            lat: Number(a.lat),
+            lon: Number(a.lon),
+            altitudeM: Math.max(0, altFt * 0.3048),
+            onGround,
+            velocityMs: Math.max(0, gsKt * 0.514444),
+            heading: Number(a.track ?? a.mag_heading ?? 0),
+            verticalRate: vRateFpm * 0.00508,
+            squawk: a.squawk || "----"
+          };
+        });
+    }
+
+    function normalizeOpenSky(states) {
+      return (states || [])
+        .filter((s) => Number.isFinite(s[6]) && Number.isFinite(s[5]))
+        .map((s) => {
+          const callsign = (s[1] || "").trim() || String(s[0] || "").toUpperCase();
+          const info = detectAirline(callsign);
+          return {
+            icao24: String(s[0] || "").toLowerCase(),
+            callsign,
+            airline: info.name,
+            isTrAirline: info.tr || s[2] === "Turkey",
+            country: s[2] || "Bilinmiyor",
+            lon: Number(s[5]),
+            lat: Number(s[6]),
+            altitudeM: Math.max(0, Number(s[7] ?? s[13] ?? 0)),
+            onGround: Boolean(s[8]),
+            velocityMs: Math.max(0, Number(s[9] ?? 0)),
+            heading: Number(s[10] ?? 0),
+            verticalRate: Number(s[11] ?? 0),
+            squawk: s[14] || "----"
+          };
+        });
+    }
+
+    // 3 Katmanlı Ücretsiz Canlı API Şelalesi
+    async function fetchLiveFlights(customCenter = null) {
+      stopSimulation();
+      const refreshBtn = document.getElementById("refresh-btn");
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = "Taranıyor...";
+
+      const reg = REGIONS[document.getElementById("region-select").value];
+      const center = customCenter || { lat: reg.center[0], lon: reg.center[1], dist: reg.radiusNm };
+      const b = map.getBounds();
+
+      const sources = [
+        {
+          name: "ADSB.lol",
+          run: async () => {
+            const url = `https://api.adsb.lol/v2/lat/${center.lat.toFixed(2)}/lon/${center.lon.toFixed(2)}/dist/${center.dist}`;
+            const res = await fetchWithTimeout(url, 4000);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const list = normalizeAdsbV2(data.ac);
+            if (!list.length) throw new Error("Boş veri");
+            return list;
+          }
+        },
+        {
+          name: "Airplanes.live",
+          run: async () => {
+            const url = `https://api.airplanes.live/v2/point/${center.lat.toFixed(2)}/${center.lon.toFixed(2)}/${center.dist}`;
+            const res = await fetchWithTimeout(url, 4000);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const list = normalizeAdsbV2(data.ac);
+            if (!list.length) throw new Error("Boş veri");
+            return list;
+          }
+        },
+        {
+          name: "OpenSky",
+          run: async () => {
+            const lamin = customCenter ? b.getSouth().toFixed(2) : reg.bbox.lamin;
+            const lomin = customCenter ? b.getWest().toFixed(2) : reg.bbox.lomin;
+            const lamax = customCenter ? b.getNorth().toFixed(2) : reg.bbox.lamax;
+            const lomax = customCenter ? b.getEast().toFixed(2) : reg.bbox.lomax;
+            const url = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+            const res = await fetchWithTimeout(url, 4000);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const list = normalizeOpenSky(data.states);
+            if (!list.length) throw new Error("Boş veri");
+            return list;
+          }
+        }
+      ];
+
+      for (const src of sources) {
+        try {
+          const flights = await src.run();
+          isSimMode = false;
+          allFlights = flights;
+          allFlights.forEach(recordTrail);
+
+          sourceBadge.textContent = `CANLI: ${src.name}`;
+          sourceBadge.className = "source-pill";
+          hideBanner();
+          updateTimestamp();
+          countdown = 15;
+          render();
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "Canlı Yenile";
+          return;
+        } catch (err) {
+          // Sonraki yedek kaynağa geç
+        }
+      }
+
+      // 3 kaynak da yanıt vermezse otomatik simülasyona geç
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = "Canlı Yenile";
+      startSimulation(true);
+    }
+
+    // 24 Uçaklı Gerçek Zamanlı Simülasyon Motoru
+    function buildSimFleet() {
+      const seeds = [
+        ["4ba9c1", "THY1923", 41.05, 28.95, 10850, 244, 118, 0.2, "1000"],
+        ["4baa04", "PGT2044", 39.85, 30.65, 9450, 228, 132, -3.5, "2144"],
+        ["4ba882", "SXS512", 37.22, 30.88, 6200, 198, 345, 6.2, "3312"],
+        ["4ba77f", "TKJ410", 40.02, 32.88, 8400, 216, 85, 0.0, "4102"],
+        ["4ba331", "THY724", 37.05, 35.15, 4800, 182, 230, -5.1, "2411"],
+        ["4ba119", "PGT102", 40.89, 29.31, 0, 8, 60, 0.0, "2000"],
+        ["4ba512", "THY42", 40.62, 27.45, 11580, 256, 292, 0.0, "5214"],
+        ["4ba608", "CAI804", 36.95, 30.82, 2150, 148, 180, -4.4, "3105"],
+        ["4ba719", "FHY611", 38.35, 27.25, 7600, 208, 155, 4.8, "4410"],
+        ["4ba820", "TWI305", 37.85, 28.90, 9900, 232, 310, 0.0, "1204"],
+        ["4ba931", "THY881", 40.92, 38.45, 10200, 241, 268, 0.0, "6120"],
+        ["4baa42", "TKJ718", 38.78, 35.52, 5400, 192, 42, 5.6, "2718"],
+        ["4bab53", "PGT556", 36.98, 37.35, 8900, 224, 295, -0.4, "3556"],
+        ["4bac64", "THY18", 39.40, 34.10, 11890, 261, 110, 0.0, "7018"],
+        ["3c6444", "DLH1301", 41.32, 27.90, 11280, 251, 130, 0.0, "1301"],
+        ["406a12", "BAW676", 40.45, 28.40, 10670, 246, 124, -1.8, "4676"],
+        ["89641c", "UAE121", 38.95, 33.80, 12190, 264, 318, 0.0, "6121"],
+        ["06a144", "QTR239", 37.90, 34.60, 11580, 255, 312, 0.0, "5239"],
+        ["4b1802", "SWR180", 38.52, 27.45, 10360, 238, 145, 0.0, "2180"],
+        ["4ca812", "RYR4021", 37.10, 28.65, 9750, 231, 160, -3.2, "4021"],
+        ["471f08", "WZZ1904", 41.15, 29.85, 10060, 235, 142, 0.0, "1904"],
+        ["46b822", "AEE910", 38.15, 26.65, 8530, 219, 78, 2.4, "2910"],
+        ["484162", "KLM1613", 41.22, 28.60, 3100, 162, 175, -5.5, "1613"],
+        ["4ba999", "THY2026", 39.79, 30.53, 7300, 209, 250, 3.8, "2026"]
+      ];
+
+      return seeds.map(([icao24, callsign, lat, lon, altitudeM, velocityMs, heading, verticalRate, squawk]) => {
+        const info = detectAirline(callsign);
+        return {
+          icao24,
+          callsign,
+          airline: info.name,
+          isTrAirline: info.tr,
+          country: info.tr ? "Türkiye" : "Uluslararası",
+          lat,
+          lon,
+          altitudeM,
+          onGround: altitudeM === 0,
+          velocityMs,
+          heading,
+          verticalRate,
+          squawk
+        };
+      });
+    }
+
+    function stopSimulation() {
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+      }
+    }
+
+    function startSimulation(autoFallback = false) {
+      stopSimulation();
+      isSimMode = true;
+      allFlights = buildSimFleet();
+      allFlights.forEach(recordTrail);
+
+      sourceBadge.textContent = "SİMÜLASYON (24 UÇAK)";
+      sourceBadge.className = "source-pill sim";
+
+      if (autoFallback) {
+        showBanner(
+          "Canlı ADS-B kaynaklarına şu an ulaşılamadı; 24 uçaklı gerçek zamanlı simülasyon otomatik başlatıldı.",
+          "warn",
+          true
+        );
+      } else {
+        showBanner(
+          "Simülasyon modu aktif: Tüm uçaklar gerçek hız ve rotalarına göre 2 saniyede bir hareket eder.",
+          "warn",
+          true
+        );
+      }
+
+      updateTimestamp();
+      render();
+
+      simTimer = setInterval(() => {
+        allFlights.forEach((f) => {
+          if (f.onGround) return;
+          const dt = 2;
+          const distM = f.velocityMs * dt;
+          const rad = (f.heading * Math.PI) / 180;
+          const dLat = (distM * Math.cos(rad)) / 111320;
+          const dLon = (distM * Math.sin(rad)) / (111320 * Math.cos((f.lat * Math.PI) / 180));
+          f.lat = Number((f.lat + dLat).toFixed(5));
+          f.lon = Number((f.lon + dLon).toFixed(5));
+          f.altitudeM = Math.max(600, Math.min(12800, f.altitudeM + f.verticalRate * dt));
+          recordTrail(f);
+        });
+        updateTimestamp();
+        render();
+      }, 2000);
+    }
+
+    function updateTimestamp() {
+      document.getElementById("updated-label").textContent =
+        "Son: " + new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function getFilteredFlights() {
+      const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const phaseFilter = document.getElementById("phase-select").value;
+      const minAlt = Number(document.getElementById("min-alt-range").value || 0);
+      const airborneOnly = document.getElementById("airborne-only").checked;
+      const sortBy = document.getElementById("sort-select").value;
+
+      const filtered = allFlights.filter((f) => {
+        if (activeTab === "watchlist" && !watchlist.has(f.icao24)) return false;
+        if (activeTab === "tr" && !f.isTrAirline) return false;
+        if (airborneOnly && f.onGround) return false;
+        if (f.altitudeM < minAlt) return false;
+
+        const phase = getFlightPhase(f).key;
+        if (phaseFilter !== "all" && phase !== phaseFilter) return false;
+
+        if (!q) return true;
+        return (
+          f.callsign.toLowerCase().includes(q) ||
+          f.airline.toLowerCase().includes(q) ||
+          f.country.toLowerCase().includes(q) ||
+          f.icao24.toLowerCase().includes(q) ||
+          String(f.squawk).includes(q)
+        );
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === "spd-desc") return b.velocityMs - a.velocityMs;
+        if (sortBy === "call-asc") return a.callsign.localeCompare(b.callsign);
+        return b.altitudeM - a.altitudeM;
+      });
+
+      return filtered;
+    }
+
+    function updateKpis(flights) {
+      document.getElementById("kpi-total").textContent = flights.length;
+      document.getElementById("watch-count").textContent = watchlist.size;
+
+      const airborne = flights.filter((f) => !f.onGround);
+      const onGroundCount = flights.length - airborne.length;
+      document.getElementById("kpi-air-gnd").textContent = `${airborne.length} / ${onGroundCount}`;
+
+      if (!flights.length) {
+        document.getElementById("kpi-avg-alt").textContent = "-";
+        document.getElementById("kpi-max-alt").textContent = "-";
+        document.getElementById("kpi-max-spd").textContent = "-";
+        return;
+      }
+
+      const avgAlt = airborne.length
+        ? airborne.reduce((s, f) => s + f.altitudeM, 0) / airborne.length
+        : 0;
+      const maxAlt = Math.max(...flights.map((f) => f.altitudeM));
+      const maxSpd = Math.max(...flights.map((f) => f.velocityMs));
+
+      document.getElementById("kpi-avg-alt").textContent = formatAltitude(avgAlt);
+      document.getElementById("kpi-max-alt").textContent = formatAltitude(maxAlt);
+      document.getElementById("kpi-max-spd").textContent = formatSpeed(maxSpd);
+    }
+
+    function getPlaneColor(f) {
+      if (f.onGround) return "#94a3b8";
+      if (f.altitudeM > 9000) return "#38bdf8";
+      if (f.altitudeM > 4000) return "#22c55e";
+      return "#f59e0b";
+    }
+
+    function createPlaneIcon(heading, color, isSelected) {
+      const size = isSelected ? 30 : 22;
+      const rot = Number.isFinite(heading) ? heading : 0;
+      const glow = isSelected
+        ? "drop-shadow(0 0 7px #38bdf8)"
+        : "drop-shadow(0 1px 2px rgba(0,0,0,0.85))";
+      return L.divIcon({
+        className: "plane-marker",
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+        html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${rot}deg);filter:${glow};">
+          <path fill="${color}" d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+        </svg>`
+      });
+    }
+
+    function drawSelectedTrails(flight) {
+      trailsLayer.clearLayers();
+      if (!showTrails || !flight) return;
+
+      const hist = trailHistory.get(flight.icao24) || [];
+      if (hist.length > 1) {
+        L.polyline(hist, { color: "#38bdf8", weight: 2.5, opacity: 0.85 }).addTo(trailsLayer);
+      }
+
+      if (!flight.onGround && flight.velocityMs > 10) {
+        const distM = flight.velocityMs * 300;
+        const rad = (flight.heading * Math.PI) / 180;
+        const endLat = flight.lat + (distM * Math.cos(rad)) / 111320;
+        const endLon =
+          flight.lon + (distM * Math.sin(rad)) / (111320 * Math.cos((flight.lat * Math.PI) / 180));
+
+        L.polyline(
+          [
+            [flight.lat, flight.lon],
+            [endLat, endLon]
+          ],
+          { color: "#f59e0b", weight: 2, dashArray: "6, 6", opacity: 0.9 }
+        )
+          .bindTooltip("5 dk tahmini rota", { direction: "top" })
+          .addTo(trailsLayer);
+      }
+    }
+
+    function updateDetailCard(flight) {
+      if (!flight) {
+        detailCard.classList.add("hidden");
+        trailsLayer.clearLayers();
+        return;
+      }
+
+      const phase = getFlightPhase(flight);
+      const mach = flight.onGround ? "0.00" : calcMach(flight.velocityMs, flight.altitudeM);
+      const near = findNearestAirport(flight.lat, flight.lon);
+      const vSign = flight.verticalRate > 0.2 ? "+" : "";
+
+      document.getElementById("d-callsign").textContent = flight.callsign;
+      document.getElementById("d-airline").textContent = `${flight.airline} • ${flight.lat.toFixed(3)}°N, ${flight.lon.toFixed(3)}°E`;
+      document.getElementById("d-icao").textContent = `${flight.icao24.toUpperCase()} / ${flight.squawk}`;
+      document.getElementById("d-country").textContent = flight.country;
+      document.getElementById("d-alt").textContent = formatAltitude(flight.altitudeM);
+      document.getElementById("d-speed").textContent = `${formatSpeed(flight.velocityMs)} (M ${mach})`;
+      document.getElementById("d-heading").textContent = `${Math.round(flight.heading)}°`;
+      document.getElementById("d-vrate").textContent = `${vSign}${flight.verticalRate.toFixed(1)} m/s (${phase.label})`;
+      document.getElementById("d-nearest").textContent =
+        `📍 En Yakın Meydan: ${near.airport.code} (${near.airport.name}) — ${near.distKm} km (${near.bearing}°)`;
+
+      const starBtn = document.getElementById("d-star-btn");
+      starBtn.className = `star-btn ${watchlist.has(flight.icao24) ? "starred" : ""}`;
+
+      detailCard.classList.remove("hidden");
+      drawSelectedTrails(flight);
+
+      if (lockCamera) {
+        map.panTo([flight.lat, flight.lon]);
+      }
+    }
+
+    function renderAnalytics(flights) {
+      if (analyticsPanel.classList.contains("hidden") || typeof Chart === "undefined") return;
+
+      const altBuckets = [0, 0, 0, 0];
+      flights.forEach((f) => {
+        if (f.onGround) altBuckets[0]++;
+        else if (f.altitudeM < 4000) altBuckets[1]++;
+        else if (f.altitudeM <= 9000) altBuckets[2]++;
+        else altBuckets[3]++;
+      });
+
+      const phaseCounts = { climb: 0, cruise: 0, desc: 0, ground: 0 };
+      flights.forEach((f) => {
+        phaseCounts[getFlightPhase(f).key]++;
+      });
+
+      const airlineCounts = {};
+      flights.forEach((f) => {
+        airlineCounts[f.airline] = (airlineCounts[f.airline] || 0) + 1;
+      });
+      const topAirlines = Object.entries(airlineCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6);
+
+      const drawChart = (id, type, labels, data, colors) => {
+        if (chartInstances[id]) chartInstances[id].destroy();
+        const ctx = document.getElementById(id);
+        if (!ctx) return;
+        chartInstances[id] = new Chart(ctx, {
+          type,
+          data: {
+            labels,
+            datasets: [{ data, backgroundColor: colors, borderWidth: 0 }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                display: type === "doughnut",
+                labels: { color: "#cbd5e1", font: { size: 11 } }
+              }
+            },
+            scales:
+              type === "bar"
+                ? {
+                    x: { ticks: { color: "#94a3b8", font: { size: 10 } }, grid: { display: false } },
+                    y: { ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "#1e293b" } }
+                  }
+                : {}
+          }
+        });
+      };
+
+      drawChart(
+        "chart-alt",
+        "bar",
+        ["Yerde", "<4.000m", "4k–9km", ">9.000m"],
+        altBuckets,
+        ["#94a3b8", "#f59e0b", "#22c55e", "#38bdf8"]
+      );
+      drawChart(
+        "chart-phase",
+        "doughnut",
+        ["Tırmanan", "Düz Uçuş", "Alçalan", "Yerde"],
+        [phaseCounts.climb, phaseCounts.cruise, phaseCounts.desc, phaseCounts.ground],
+        ["#22c55e", "#38bdf8", "#f59e0b", "#94a3b8"]
+      );
+      drawChart(
+        "chart-airline",
+        "bar",
+        topAirlines.map((x) => x[0]),
+        topAirlines.map((x) => x[1]),
+        "#38bdf8"
+      );
+
+      const tbody = document.getElementById("fastest-tbody");
+      tbody.innerHTML = "";
+      [...flights]
+        .sort((a, b) => b.velocityMs - a.velocityMs)
+        .slice(0, 5)
+        .forEach((f) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong style="color:#38bdf8">${f.callsign}</strong></td>
+            <td>${f.airline}</td>
+            <td>${formatAltitude(f.altitudeM)}</td>
+            <td>${formatSpeed(f.velocityMs)}</td>
+            <td>${Math.round(f.heading)}°</td>
+          `;
+          tbody.appendChild(tr);
+        });
+    }
+
+    function render() {
+      const flights = getFilteredFlights();
+      updateKpis(flights);
+      document.getElementById("visible-label").textContent = `${flights.length} uçuş listeleniyor`;
+
+      planesLayer.clearLayers();
+      flights.forEach((f) => {
+        const isSel = f.icao24 === selectedIcao;
+        const marker = L.marker([f.lat, f.lon], {
+          icon: createPlaneIcon(f.heading, getPlaneColor(f), isSel)
+        });
+        marker.bindTooltip(`${f.callsign} • ${formatAltitude(f.altitudeM)}`, {
+          direction: "top",
+          offset: [0, -10]
+        });
+        marker.on("click", () => {
+          selectedIcao = f.icao24;
+          map.panTo([f.lat, f.lon]);
+          render();
+        });
+        marker.addTo(planesLayer);
+      });
+
+      flightListEl.innerHTML = "";
+      const slice = flights.slice(0, 100);
+      if (!slice.length) {
+        const empty = document.createElement("li");
+        empty.className = "flight-card";
+        empty.textContent = "Seçili filtrelere uygun uçuş bulunamadı.";
+        flightListEl.appendChild(empty);
+      } else {
+        slice.forEach((f) => {
+          const li = document.createElement("li");
+          li.className = `flight-card ${f.icao24 === selectedIcao ? "selected" : ""}`;
+          const phase = getFlightPhase(f);
+          const isStarred = watchlist.has(f.icao24);
+
+          li.innerHTML = `
+            <div class="fc-top">
+              <div class="fc-callsign">
+                <span>${f.callsign}</span>
+                <span class="phase-tag ${phase.cls}">${phase.label}</span>
+              </div>
+              <button class="star-btn ${isStarred ? "starred" : ""}" data-star="${f.icao24}">★</button>
+            </div>
+            <div class="fc-airline">${f.airline} (${f.icao24.toUpperCase()})</div>
+            <div class="fc-bottom">
+              <span>İrtifa: ${formatAltitude(f.altitudeM)}</span>
+              <span>Hız: ${formatSpeed(f.velocityMs)}</span>
+            </div>
+          `;
+
+          li.addEventListener("click", (e) => {
+            if (e.target && e.target.dataset && e.target.dataset.star) {
+              const id = e.target.dataset.star;
+              if (watchlist.has(id)) watchlist.delete(id);
+              else watchlist.add(id);
+              saveWatchlist(watchlist);
+              render();
+              return;
+            }
+            selectedIcao = f.icao24;
+            map.setView([f.lat, f.lon], Math.max(map.getZoom(), 8));
+            render();
+          });
+
+          flightListEl.appendChild(li);
+        });
+      }
+
+      const selectedFlight = allFlights.find((f) => f.icao24 === selectedIcao) || null;
+      updateDetailCard(selectedFlight);
+      renderAnalytics(flights);
+    }
+
+    // Dışa aktarma fonksiyonları
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("export-csv").addEventListener("click", () => {
+      const nl = String.fromCharCode(10);
+      const flights = getFilteredFlights();
+      const header = "Callsign,Airline,ICAO24,Lat,Lon,Altitude_m,Speed_ms,Heading,VerticalRate_ms,Squawk" + nl;
+      const rows = flights
+        .map((f) =>
+          [
+            f.callsign,
+            '"' + f.airline.replace(/"/g, '""') + '"',
+            f.icao24,
+            f.lat,
+            f.lon,
+            Math.round(f.altitudeM),
+            Math.round(f.velocityMs),
+            Math.round(f.heading),
+            f.verticalRate.toFixed(1),
+            f.squawk
+          ].join(",")
+        )
+        .join(nl);
+      downloadFile("skyradar-ucuslar.csv", header + rows, "text/csv;charset=utf-8;");
+    });
+
+    document.getElementById("export-json").addEventListener("click", () => {
+      const flights = getFilteredFlights();
+      downloadFile("skyradar-ucuslar.json", JSON.stringify(flights, null, 2), "application/json");
+    });
+
+    // Olay dinleyicileri
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeTab = btn.dataset.tab;
+        render();
+      });
+    });
+
+    document.getElementById("region-select").addEventListener("change", (e) => {
+      const reg = REGIONS[e.target.value];
+      map.setView(reg.center, reg.zoom);
+      selectedIcao = null;
+      fetchLiveFlights();
+    });
+
+    document.getElementById("phase-select").addEventListener("change", render);
+    document.getElementById("sort-select").addEventListener("change", render);
+    document.getElementById("search-input").addEventListener("input", render);
+    document.getElementById("airborne-only").addEventListener("change", render);
+
+    document.getElementById("min-alt-range").addEventListener("input", (e) => {
+      const m = Number(e.target.value);
+      document.getElementById("min-alt-label").textContent = formatAltitude(m);
+      render();
+    });
+
+    document.getElementById("unit-toggle").addEventListener("click", (e) => {
+      useAviationUnits = !useAviationUnits;
+      e.target.textContent = useAviationUnits
+        ? "Birim: Havacılık (ft · kt)"
+        : "Birim: Metrik (m · km/s)";
+      const m = Number(document.getElementById("min-alt-range").value);
+      document.getElementById("min-alt-label").textContent = formatAltitude(m);
+      render();
+    });
+
+    document.getElementById("tile-select").addEventListener("change", (e) => {
+      map.removeLayer(currentTile);
+      currentTile = TILE_LAYERS[e.target.value].addTo(map);
+    });
+
+    document.getElementById("airports-toggle").addEventListener("click", (e) => {
+      showAirports = !showAirports;
+      e.target.classList.toggle("active", showAirports);
+      if (showAirports) renderAirports();
+      else airportsLayer.clearLayers();
+    });
+
+    document.getElementById("trails-toggle").addEventListener("click", (e) => {
+      showTrails = !showTrails;
+      e.target.classList.toggle("active", showTrails);
+      render();
+    });
+
+    document.getElementById("refresh-btn").addEventListener("click", () => fetchLiveFlights());
+
+    document.getElementById("scan-bounds-btn").addEventListener("click", () => {
+      const c = map.getCenter();
+      fetchLiveFlights({ lat: c.lat, lon: c.lng, dist: 200 });
+    });
+
+    document.getElementById("sim-btn").addEventListener("click", () => startSimulation(false));
+
+    document.getElementById("close-detail").addEventListener("click", () => {
+      selectedIcao = null;
+      lockCamera = false;
+      document.getElementById("lock-cam-btn").classList.remove("active");
+      render();
+    });
+
+    document.getElementById("d-star-btn").addEventListener("click", () => {
+      if (!selectedIcao) return;
+      if (watchlist.has(selectedIcao)) watchlist.delete(selectedIcao);
+      else watchlist.add(selectedIcao);
+      saveWatchlist(watchlist);
+      render();
+    });
+
+    document.getElementById("lock-cam-btn").addEventListener("click", (e) => {
+      lockCamera = !lockCamera;
+      e.target.classList.toggle("active", lockCamera);
+      if (lockCamera) render();
+    });
+
+    document.getElementById("copy-summary-btn").addEventListener("click", (e) => {
+      const f = allFlights.find((x) => x.icao24 === selectedIcao);
+      if (!f) return;
+      const text = `${f.callsign} (${f.airline}) | İrtifa: ${formatAltitude(f.altitudeM)} | Hız: ${formatSpeed(f.velocityMs)} | Yön: ${Math.round(f.heading)}° | Konum: ${f.lat.toFixed(4)}, ${f.lon.toFixed(4)}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      e.target.textContent = "✓ Kopyalandı";
+      setTimeout(() => (e.target.textContent = "📋 Özeti Kopyala"), 1500);
+    });
+
+    document.getElementById("analytics-toggle").addEventListener("click", () => {
+      analyticsPanel.classList.remove("hidden");
+      renderAnalytics(getFilteredFlights());
+    });
+
+    document.getElementById("close-analytics").addEventListener("click", () => {
+      analyticsPanel.classList.add("hidden");
+    });
+
+    // 15 saniyelik geri sayım ve otomatik yenileme
+    setInterval(() => {
+      const auto = document.getElementById("auto-refresh").checked;
+      if (!auto || isSimMode) return;
+      countdown--;
+      if (countdown <= 0) {
+        countdown = 15;
+        fetchLiveFlights();
+      }
+      document.getElementById("countdown-el").textContent = countdown;
+    }, 1000);
+
+    // İlk açılışta canlı verileri çek
+    fetchLiveFlights();
+  </script>
+</body>
+</html>
