@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyRadar TR | Canlı ADS-B Uçak Takip Radarı</title>
+  <style>
+    :root {
+      --bg: #060b16;
+      --panel: #0d1526;
+      --panel-2: #131f36;
+      --card: #192742;
+      --border: #263859;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #c084fc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ÜST PANEL */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: linear-gradient(180deg, #101b33 0%, #0b1222 100%);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pulse-ring {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      display: grid;
+      place-items: center;
+    }
+
+    .pulse-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      animation: blink 1.6s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.3); }
+    }
+
+    .brand h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .badge {
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    .brand p {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stat {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      min-width: 96px;
+    }
+
+    .stat span {
+      display: block;
+      font-size: 0.65rem;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .stat strong {
+      font-size: 0.88rem;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .api-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+
+    .api-pill.sim {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+    }
+
+    .btn-chip {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ANA GÖVDE */
+    .main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* SOL PANEL */
+    .sidebar {
+      width: 350px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .controls {
+      padding: 12px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.73rem;
+      color: var(--muted);
+    }
+
+    .field input, .field select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 0.82rem;
+      outline: none;
+      width: 100%;
+    }
+
+    .field input:focus, .field select:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn.primary { background: var(--accent); color: #042436; }
+    .btn.warn { background: rgba(245, 158, 11, 0.2); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.5); }
+
+    .notice {
+      margin: 8px 12px 0;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 0.75rem;
+      line-height: 1.35;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #bae6fd;
+    }
+
+    .notice.warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+    }
+
+    .list-head {
+      display: flex;
+      justify-content: space-between;
+      padding: 9px 12px 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .flight-list {
+      list-style: none;
+      overflow-y: auto;
+      flex: 1;
+      padding: 0 10px 12px;
+    }
+
+    .flight-item {
+      background: var(--card);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    .flight-item:hover, .flight-item.active {
+      border-color: var(--accent);
+      background: #213457;
+    }
+
+    .fi-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3px;
+    }
+
+    .fi-code {
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--accent);
+    }
+
+    .fi-phase {
+      font-size: 0.68rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+    }
+
+    .fi-airline {
+      font-size: 0.73rem;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+    }
+
+    .fi-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* RADAR HARİTA ALANI */
+    .radar-stage {
+      flex: 1;
+      position: relative;
+      background: radial-gradient(circle at 50% 50%, #0d1d36 0%, #050a14 100%);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #radar-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    #radar-svg:active {
+      cursor: grabbing;
+    }
+
+    .zoom-controls {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      z-index: 10;
+    }
+
+    .zoom-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: rgba(13, 21, 38, 0.92);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .zoom-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .legend {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      background: rgba(13, 21, 38, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .leg-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    /* DETAY KARTI */
+    .detail-card {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      width: 315px;
+      background: rgba(13, 21, 38, 0.96);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 13px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+      z-index: 20;
+    }
+
+    .hidden { display: none !important; }
+
+    .dc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 8px;
+    }
+
+    .dc-head h3 {
+      font-size: 1.08rem;
+      color: var(--accent);
+    }
+
+    .dc-sub {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .dc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      margin-bottom: 8px;
+    }
+
+    .dc-grid span {
+      display: block;
+      font-size: 0.66rem;
+      color: var(--muted);
+    }
+
+    .dc-grid strong {
+      font-size: 0.82rem;
+    }
+
+    .dc-near {
+      font-size: 0.74rem;
+      color: #cbd5e1;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 7px;
+      padding: 6px 8px;
+    }
+
+    /* ANALİTİK MODAL */
+    .analytics-modal {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 11, 22, 0.97);
+      z-index: 30;
+      padding: 18px;
+      overflow-y: auto;
+    }
+
+    .am-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .am-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .am-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px;
+    }
+
+    .am-card h4 {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .bar-row {
+      margin-bottom: 9px;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      margin-bottom: 3px;
+    }
+
+    .bar-track {
+      height: 9px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    @media (max-width: 820px) {
+      body { height: auto; overflow: auto; }
+      .main { flex-direction: column-reverse; }
+      .sidebar { width: 100%; max-height: 440px; }
+      .radar-stage { height: 58vh; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="pulse-ring"><span class="pulse-dot"></span></div>
+      <div>
+        <h1>SkyRadar TR <span class="badge">CANLI ADS-B</span></h1>
+        <p>Türkiye Hava Sahası Gerçek Zamanlı Uçuş Radarı</p>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span>Aktif Uçak</span><strong id="st-total">0</strong></div>
+      <div class="stat"><span>Ort. İrtifa</span><strong id="st-avg">-</strong></div>
+      <div class="stat"><span>Maks. İrtifa</span><strong id="st-max-alt">-</strong></div>
+      <div class="stat"><span>Maks. Hız</span><strong id="st-max-spd">-</strong></div>
+    </div>
+
+    <div class="actions">
+      <span id="api-badge" class="api-pill">YÜKLENİYOR...</span>
+      <button id="unit-btn" class="btn-chip">Birim: Metrik</button>
+      <button id="analytics-btn" class="btn-chip">📊 Analitik</button>
+      <button id="csv-btn" class="btn-chip">CSV İndir</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <aside class="sidebar">
+      <div class="controls">
+        <div class="grid-2">
+          <label class="field">
+            <span>Uçuş / Havayolu Ara</span>
+            <input type="text" id="search-input" placeholder="THY, PGT, SXS, TKJ..." />
+          </label>
+          <label class="field">
+            <span>Filtre</span>
+            <select id="filter-select">
+              <option value="all" selected>Tüm Uçuşlar</option>
+              <option value="tr">🇹🇷 TR Havayolları</option>
+              <option value="high">&gt; 9.000 m İrtifa</option>
+              <option value="climb">Tırmanan Uçaklar</option>
+              <option value="desc">Alçalan Uçaklar</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button id="live-btn" class="btn primary">Canlı API Çek</button>
+          <button id="sim-btn" class="btn warn">Simülasyon (24 Uçak)</button>
+        </div>
+      </div>
+
+      <div id="notice-box" class="notice">Canlı ADS-B verileri sorgulanıyor...</div>
+
+      <div class="list-head">
+        <span id="list-count">0 uçuş</span>
+        <span id="last-time">-</span>
+      </div>
+
+      <ul id="flight-list" class="flight-list"></ul>
+    </aside>
+
+    <section class="radar-stage">
+      <div class="zoom-controls">
+        <button class="zoom-btn" id="zoom-in" title="Yakınlaş">+</button>
+        <button class="zoom-btn" id="zoom-out" title="Uzaklaş">−</button>
+        <button class="zoom-btn" id="zoom-reset" title="Sıfırla">⌖</button>
+      </div>
+
+      <svg id="radar-svg" viewBox="0 0 1000 520" preserveAspectRatio="xMidYMid meet"></svg>
+
+      <div class="legend">
+        <div class="leg-item"><span class="dot" style="background:#38bdf8"></span>&gt; 9.000 m</div>
+        <div class="leg-item"><span class="dot" style="background:#22c55e"></span>4.000–9.000 m</div>
+        <div class="leg-item"><span class="dot" style="background:#f59e0b"></span>&lt; 4.000 m</div>
+        <div class="leg-item"><span class="dot" style="background:#c084fc"></span>TR Havalimanları</div>
+      </div>
+
+      <div id="detail-card" class="detail-card hidden">
+        <div class="dc-head">
+          <div>
+            <h3 id="dc-call">-</h3>
+            <div class="dc-sub" id="dc-air">-</div>
+          </div>
+          <button class="close-btn" id="dc-close">×</button>
+        </div>
+        <div class="dc-grid">
+          <div><span>ICAO24 / Squawk</span><strong id="dc-icao">-</strong></div>
+          <div><span>Ülke</span><strong id="dc-country">-</strong></div>
+          <div><span>İrtifa</span><strong id="dc-alt">-</strong></div>
+          <div><span>Hız / Mach</span><strong id="dc-spd">-</strong></div>
+          <div><span>Yön (Heading)</span><strong id="dc-hdg">-</strong></div>
+          <div><span>Dikey Hız</span><strong id="dc-vr">-</strong></div>
+        </div>
+        <div class="dc-near" id="dc-near">-</div>
+      </div>
+
+      <div id="analytics-modal" class="analytics-modal hidden">
+        <div class="am-top">
+          <div>
+            <h2>Canlı Hava Trafiği İstatistikleri</h2>
+            <p style="font-size:0.78rem;color:var(--muted);">Anlık radar verilerinden hesaplanır</p>
+          </div>
+          <button class="btn primary" id="am-close">Radara Dön</button>
+        </div>
+        <div class="am-grid">
+          <div class="am-card">
+            <h4>İrtifa Katmanı Dağılımı</h4>
+            <div id="alt-bars"></div>
+          </div>
+          <div class="am-card">
+            <h4>En Aktif Havayolları</h4>
+            <div id="airline-bars"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Türkiye Coğrafi Sınırları (Boylam: 25.0°E - 45.2°E, Enlem: 35.2°N - 42.6°N)
+    const BOUNDS = { minLon: 25.0, maxLon: 45.2, minLat: 35.2, maxLat: 42.6 };
+
+    const TURKEY_POLY = [
+      [26.1, 41.7], [27.2, 42.0], [28.0, 41.95], [29.0, 41.25], [30.2, 41.18],
+      [31.8, 41.45], [33.5, 42.02], [35.1, 42.05], [36.2, 41.45], [37.9, 41.05],
+      [39.7, 41.03], [41.5, 41.52], [42.6, 41.55], [43.5, 41.10], [44.6, 39.70],
+      [44.5, 37.35], [42.4, 37.15], [40.5, 36.75], [38.8, 36.85], [36.6, 36.65],
+      [36.0, 35.95], [35.8, 36.55], [34.6, 36.80], [33.4, 36.12], [32.2, 36.55],
+      [31.2, 36.85], [30.4, 36.30], [29.2, 36.65], [28.2, 36.75], [27.2, 37.05],
+      [26.4, 38.35], [26.1, 39.50], [26.8, 40.45], [27.6, 40.98], [26.3, 40.65],
+      [26.1, 41.7]
+    ];
+
+    const CYPRUS_POLY = [
+      [32.3, 35.1], [33.0, 35.35], [34.5, 35.68], [34.0, 35.0], [32.9, 34.68], [32.3, 35.1]
+    ];
+
+    const AIRPORTS = [
+      { code: "IST", name: "İstanbul Havalimanı", lat: 41.275, lon: 28.752 },
+      { code: "SAW", name: "Sabiha Gökçen", lat: 40.899, lon: 29.309 },
+      { code: "ESB", name: "Ankara Esenboğa", lat: 40.128, lon: 32.995 },
+      { code: "AYT", name: "Antalya Havalimanı", lat: 36.899, lon: 30.801 },
+      { code: "ADB", name: "İzmir Adnan Menderes", lat: 38.292, lon: 27.157 },
+      { code: "COV", name: "Çukurova Uluslararası", lat: 36.898, lon: 35.069 },
+      { code: "TZX", name: "Trabzon Havalimanı", lat: 40.995, lon: 39.790 },
+      { code: "DLM", name: "Dalaman Havalimanı", lat: 36.713, lon: 28.793 },
+      { code: "BJV", name: "Milas-Bodrum", lat: 37.251, lon: 27.664 },
+      { code: "AOE", name: "Eskişehir Hasan Polatkan", lat: 39.810, lon: 30.519 },
+      { code: "GZT", name: "Gaziantep Havalimanı", lat: 36.947, lon: 37.479 },
+      { code: "ASR", name: "Kayseri Erkilet", lat: 38.770, lon: 35.495 }
+    ];
+
+    const AIRLINES = {
+      THY: { name: "Turkish Airlines", tr: true },
+      TKJ: { name: "AJet", tr: true },
+      PGT: { name: "Pegasus Airlines", tr: true },
+      SXS: { name: "SunExpress", tr: true },
+      CAI: { name: "Corendon Airlines", tr: true },
+      FHY: { name: "Freebird Airlines", tr: true },
+      TWI: { name: "Tailwind Airlines", tr: true },
+      DLH: { name: "Lufthansa", tr: false },
+      BAW: { name: "British Airways", tr: false },
+      UAE: { name: "Emirates", tr: false },
+      QTR: { name: "Qatar Airways", tr: false },
+      SWR: { name: "Swiss International", tr: false },
+      RYR: { name: "Ryanair", tr: false },
+      WZZ: { name: "Wizz Air", tr: false },
+      AEE: { name: "Aegean Airlines", tr: false },
+      KLM: { name: "KLM Royal Dutch", tr: false }
+    };
+
+    let flights = [];
+    let selectedId = null;
+    let aviationUnits = false;
+    let isSim = false;
+    let simInterval = null;
+    const trails = new Map();
+
+    // Harita Zoom / Pan durumu
+    let view = { scale: 1, tx: 0, ty: 0 };
+    let dragging = false;
+    let dragStart = { x: 0, y: 0 };
+
+    const svgEl = document.getElementById("radar-svg");
+    const apiBadge = document.getElementById("api-badge");
+    const noticeBox = document.getElementById("notice-box");
+
+    function lonToX(lon) {
+      return ((lon - BOUNDS.minLon) / (BOUNDS.maxLon - BOUNDS.minLon)) * 1000;
+    }
+
+    function latToY(lat) {
+      return (1 - (lat - BOUNDS.minLat) / (BOUNDS.maxLat - BOUNDS.minLat)) * 520;
+    }
+
+    function detectAirline(callsign) {
+      const code = (callsign || "").replace(/[^A-Z]/gi, "").slice(0, 3).toUpperCase();
+      return AIRLINES[code] || { name: code ? code + " Havayolları" : "Özel Uçuş", tr: false };
+    }
+
+    function fmtAlt(m) {
+      if (!Number.isFinite(m) || m <= 0) return aviationUnits ? "0 ft" : "0 m";
+      return aviationUnits
+        ? Math.round(m * 3.28084).toLocaleString("tr-TR") + " ft"
+        : Math.round(m).toLocaleString("tr-TR") + " m";
+    }
+
+    function fmtSpd(ms) {
+      if (!Number.isFinite(ms) || ms <= 0) return aviationUnits ? "0 kt" : "0 km/s";
+      return aviationUnits
+        ? Math.round(ms * 1.94384) + " kt"
+        : Math.round(ms * 3.6) + " km/s";
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const rad = (d) => (d * Math.PI) / 180;
+      const dLat = rad(lat2 - lat1);
+      const dLon = rad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function nearestAirport(lat, lon) {
+      let best = AIRPORTS[0], min = Infinity;
+      AIRPORTS.forEach((ap) => {
+        const d = haversineKm(lat, lon, ap.lat, ap.lon);
+        if (d < min) { min = d; best = ap; }
+      });
+      return { ap: best, km: Math.round(min) };
+    }
+
+    function pushTrail(f) {
+      const arr = trails.get(f.id) || [];
+      const last = arr[arr.length - 1];
+      if (!last || last[0] !== f.lat || last[1] !== f.lon) {
+        arr.push([f.lat, f.lon]);
+        if (arr.length > 18) arr.shift();
+        trails.set(f.id, arr);
+      }
+    }
+
+    async function fetchTimeout(url, ms) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const r = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(t);
+        return r;
+      } catch (e) {
+        clearTimeout(t);
+        throw e;
+      }
+    }
+
+    function parseAdsb(ac) {
+      return (ac || [])
+        .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon))
+        .filter((a) => a.lat >= 34.5 && a.lat <= 43.2 && a.lon >= 24.5 && a.lon <= 45.8)
+        .map((a) => {
+          const gnd = a.alt_baro === "ground" || a.alt_baro === 0;
+          const call = (a.flight || "").trim() || (a.r || a.hex || "UÇAK").toUpperCase();
+          const info = detectAirline(call);
+          return {
+            id: String(a.hex || call).toLowerCase(),
+            callsign: call,
+            airline: info.name,
+            isTr: info.tr,
+            country: a.r && a.r.startsWith("TC-") ? "Türkiye" : "Uluslararası",
+            lat: Number(a.lat),
+            lon: Number(a.lon),
+            altM: gnd ? 0 : Math.max(0, Number(a.alt_baro ?? a.alt_geom ?? 0) * 0.3048),
+            spdMs: Math.max(0, Number(a.gs ?? 0) * 0.514444),
+            hdg: Number(a.track ?? 0),
+            vr: Number(a.baro_rate ?? 0) * 0.00508,
+            squawk: a.squawk || "----",
+            onGround: gnd
+          };
+        });
+    }
+
+    async function loadLiveApi() {
+      if (simInterval) { clearInterval(simInterval); simInterval = null; }
+      const btn = document.getElementById("live-btn");
+      btn.textContent = "Taranıyor...";
+
+      const endpoints = [
+        { name: "ADSB.lol", url: "https://api.adsb.lol/v2/lat/39.0/lon/35.2/dist/250" },
+        { name: "Airplanes.live", url: "https://api.airplanes.live/v2/point/39.0/35.2/250" }
+      ];
+
+      for (const ep of endpoints) {
+        try {
+          const res = await fetchTimeout(ep.url, 3800);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          const list = parseAdsb(data.ac);
+          if (!list.length) throw new Error("Boş liste");
+
+          isSim = false;
+          flights = list;
+          flights.forEach(pushTrail);
+          apiBadge.textContent = "CANLI: " + ep.name;
+          apiBadge.className = "api-pill";
+          noticeBox.textContent = ep.name + " ücretsiz ADS-B API üzerinden " + flights.length + " canlı uçuş alındı.";
+          noticeBox.className = "notice";
+          updateClock();
+          render();
+          btn.textContent = "Canlı API Çek";
+          return;
+        } catch (err) {}
+      }
+
+      btn.textContent = "Canlı API Çek";
+      startSim(true);
+    }
+
+    function startSim(auto = false) {
+      if (simInterval) clearInterval(simInterval);
+      isSim = true;
+      const seed = [
+        ["4ba9c1", "THY1923", 41.05, 28.95, 10850, 244, 118, 0.2, "1000"],
+        ["4baa04", "PGT2044", 39.85, 30.65, 9450, 228, 132, -3.5, "2144"],
+        ["4ba882", "SXS512", 37.22, 30.88, 6200, 198, 345, 6.2, "3312"],
+        ["4ba77f", "TKJ410", 40.02, 32.88, 8400, 216, 85, 0.0, "4102"],
+        ["4ba331", "THY724", 37.05, 35.15, 4800, 182, 230, -5.1, "2411"],
+        ["4ba512", "THY42", 40.62, 27.45, 11580, 256, 292, 0.0, "5214"],
+        ["4ba608", "CAI804", 36.95, 30.82, 2450, 152, 180, -4.4, "3105"],
+        ["4ba719", "FHY611", 38.35, 27.25, 7600, 208, 155, 4.8, "4410"],
+        ["4ba820", "TWI305", 37.85, 28.90, 9900, 232, 310, 0.0, "1204"],
+        ["4ba931", "THY881", 40.92, 38.45, 10200, 241, 268, 0.0, "6120"],
+        ["4baa42", "TKJ718", 38.78, 35.52, 5400, 192, 42, 5.6, "2718"],
+        ["4bab53", "PGT556", 36.98, 37.35, 8900, 224, 295, -0.4, "3556"],
+        ["4bac64", "THY18", 39.40, 34.10, 11890, 261, 110, 0.0, "7018"],
+        ["3c6444", "DLH1301", 41.32, 27.90, 11280, 251, 130, 0.0, "1301"],
+        ["406a12", "BAW676", 40.45, 28.40, 10670, 246, 124, -1.8, "4676"],
+        ["89641c", "UAE121", 38.95, 33.80, 12190, 264, 318, 0.0, "6121"],
+        ["06a144", "QTR239", 37.90, 34.60, 11580, 255, 312, 0.0, "5239"],
+        ["4b1802", "SWR180", 38.52, 27.45, 10360, 238, 145, 0.0, "2180"],
+        ["4ca812", "RYR4021", 37.10, 28.65, 9750, 231, 160, -3.2, "4021"],
+        ["471f08", "WZZ1904", 41.15, 29.85, 10060, 235, 142, 0.0, "1904"],
+        ["46b822", "AEE910", 38.15, 26.65, 8530, 219, 78, 2.4, "2910"],
+        ["484162", "KLM1613", 41.22, 28.60, 3100, 162, 175, -5.5, "1613"],
+        ["4ba999", "THY2026", 39.79, 30.53, 7300, 209, 250, 3.8, "2026"],
+        ["4ba444", "PGT1919", 40.35, 36.20, 9100, 226, 275, 0.0, "1919"]
+      ];
+
+      flights = seed.map(([id, callsign, lat, lon, altM, spdMs, hdg, vr, squawk]) => {
+        const info = detectAirline(callsign);
+        return {
+          id, callsign, airline: info.name, isTr: info.tr,
+          country: info.tr ? "Türkiye" : "Uluslararası",
+          lat, lon, altM, spdMs, hdg, vr, squawk, onGround: false
+        };
+      });
+      flights.forEach(pushTrail);
+
+      apiBadge.textContent = "SİMÜLASYON: 24 UÇAK";
+      apiBadge.className = "api-pill sim";
+      noticeBox.textContent = auto
+        ? "Canlı API ağ kısıtlaması nedeniyle 24 uçaklı canlı radar simülasyonu otomatik açıldı."
+        : "Simülasyon aktif: Uçaklar gerçek hız ve baş açılarına göre 2 saniyede bir ilerler.";
+      noticeBox.className = "notice warn";
+      updateClock();
+      render();
+
+      simInterval = setInterval(() => {
+        flights.forEach((f) => {
+          const dist = f.spdMs * 2;
+          const rad = (f.hdg * Math.PI) / 180;
+          f.lat += (dist * Math.cos(rad)) / 111320;
+          f.lon += (dist * Math.sin(rad)) / (111320 * Math.cos((f.lat * Math.PI) / 180));
+          f.altM = Math.max(800, Math.min(12600, f.altM + f.vr * 2));
+          pushTrail(f);
+        });
+        updateClock();
+        render();
+      }, 2000);
+    }
+
+    function updateClock() {
+      document.getElementById("last-time").textContent =
+        "Güncelleme: " + new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function getFiltered() {
+      const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const flt = document.getElementById("filter-select").value;
+      return flights
+        .filter((f) => {
+          if (flt === "tr" && !f.isTr) return false;
+          if (flt === "high" && f.altM <= 9000) return false;
+          if (flt === "climb" && f.vr <= 1.5) return false;
+          if (flt === "desc" && f.vr >= -1.5) return false;
+          if (!q) return true;
+          return f.callsign.toLowerCase().includes(q) || f.airline.toLowerCase().includes(q) || f.id.includes(q);
+        })
+        .sort((a, b) => b.altM - a.altM);
+    }
+
+    function altColor(m) {
+      if (m > 9000) return "#38bdf8";
+      if (m > 4000) return "#22c55e";
+      return "#f59e0b";
+    }
+
+    function renderRadar(list) {
+      const turkeyPts = TURKEY_POLY.map(([lo, la]) => `${lonToX(lo).toFixed(1)},${latToY(la).toFixed(1)}`).join(" ");
+      const cyprusPts = CYPRUS_POLY.map(([lo, la]) => `${lonToX(lo).toFixed(1)},${latToY(la).toFixed(1)}`).join(" ");
+
+      let gridSvg = "";
+      for (let lon = 26; lon <= 44; lon += 2) {
+        const x = lonToX(lon).toFixed(1);
+        gridSvg += `<line x1="${x}" y1="0" x2="${x}" y2="520" stroke="#162642" stroke-width="1"/>`;
+        gridSvg += `<text x="${Number(x) + 3}" y="512" fill="#475569" font-size="10">${lon}°E</text>`;
+      }
+      for (let lat = 36; lat <= 42; lat += 1) {
+        const y = latToY(lat).toFixed(1);
+        gridSvg += `<line x1="0" y1="${y}" x2="1000" y2="${y}" stroke="#162642" stroke-width="1"/>`;
+        gridSvg += `<text x="6" y="${Number(y) - 3}" fill="#475569" font-size="10">${lat}°N</text>`;
+      }
+
+      const cx = lonToX(35.2).toFixed(1);
+      const cy = latToY(39.0).toFixed(1);
+      const rings = [90, 180, 270, 360]
+        .map((r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(56,189,248,0.16)" stroke-dasharray="4 5"/>`)
+        .join("");
+
+      const airportsSvg = AIRPORTS.map((ap) => {
+        const x = lonToX(ap.lon).toFixed(1);
+        const y = latToY(ap.lat).toFixed(1);
+        return `
+          <g>
+            <circle cx="${x}" cy="${y}" r="3.5" fill="#c084fc"/>
+            <text x="${Number(x) + 6}" y="${Number(y) + 3}" fill="#d8b4fe" font-size="10" font-weight="700">${ap.code}</text>
+          </g>
+        `;
+      }).join("");
+
+      let trailSvg = "";
+      const selFlight = list.find((f) => f.id === selectedId);
+      if (selFlight) {
+        const pts = (trails.get(selFlight.id) || []).map(([la, lo]) => `${lonToX(lo).toFixed(1)},${latToY(la).toFixed(1)}`).join(" ");
+        if (pts) trailSvg += `<polyline points="${pts}" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>`;
+
+        const dist = selFlight.spdMs * 300;
+        const rad = (selFlight.hdg * Math.PI) / 180;
+        const pLat = selFlight.lat + (dist * Math.cos(rad)) / 111320;
+        const pLon = selFlight.lon + (dist * Math.sin(rad)) / (111320 * Math.cos((selFlight.lat * Math.PI) / 180));
+        trailSvg += `<line x1="${lonToX(selFlight.lon).toFixed(1)}" y1="${latToY(selFlight.lat).toFixed(1)}" x2="${lonToX(pLon).toFixed(1)}" y2="${latToY(pLat).toFixed(1)}" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 5"/>`;
+      }
+
+      const planesSvg = list.map((f) => {
+        const x = lonToX(f.lon).toFixed(1);
+        const y = latToY(f.lat).toFixed(1);
+        const col = altColor(f.altM);
+        const isSel = f.id === selectedId;
+        const sc = isSel ? 1.15 : 0.85;
+        return `
+          <g class="plane-node" data-id="${f.id}" transform="translate(${x}, ${y})" style="cursor:pointer;">
+            ${isSel ? `<circle r="16" fill="none" stroke="#38bdf8" stroke-width="1.5"/>` : ""}
+            <g transform="rotate(${f.hdg}) scale(${sc})">
+              <path d="M0,-12 L3,-3 L11,2 L11,5 L3,3 L3,9 L6,11 L6,13 L0,11 L-6,13 L-6,11 L-3,9 L-3,3 L-11,5 L-11,2 L-3,-3 Z" fill="${col}"/>
+            </g>
+            <text x="10" y="-6" fill="${isSel ? "#ffffff" : "#cbd5e1"}" font-size="10" font-weight="700">${f.callsign}</text>
+          </g>
+        `;
+      }).join("");
+
+      svgEl.innerHTML = `
+        <g transform="translate(${view.tx}, ${view.ty}) scale(${view.scale})">
+          ${gridSvg}
+          ${rings}
+          <polygon points="${turkeyPts}" fill="#0f2544" stroke="#38bdf8" stroke-width="1.6" stroke-opacity="0.7"/>
+          <polygon points="${cyprusPts}" fill="#0f2544" stroke="#38bdf8" stroke-width="1.2" stroke-opacity="0.6"/>
+          ${airportsSvg}
+          ${trailSvg}
+          ${planesSvg}
+        </g>
+      `;
+
+      svgEl.querySelectorAll(".plane-node").forEach((node) => {
+        node.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectedId = node.getAttribute("data-id");
+          render();
+        });
+      });
+    }
+
+    function render() {
+      const list = getFiltered();
+      document.getElementById("st-total").textContent = list.length;
+      document.getElementById("list-count").textContent = list.length + " uçuş";
+
+      if (list.length) {
+        const avg = list.reduce((s, f) => s + f.altM, 0) / list.length;
+        const maxA = Math.max(...list.map((f) => f.altM));
+        const maxS = Math.max(...list.map((f) => f.spdMs));
+        document.getElementById("st-avg").textContent = fmtAlt(avg);
+        document.getElementById("st-max-alt").textContent = fmtAlt(maxA);
+        document.getElementById("st-max-spd").textContent = fmtSpd(maxS);
+      } else {
+        document.getElementById("st-avg").textContent = "-";
+        document.getElementById("st-max-alt").textContent = "-";
+        document.getElementById("st-max-spd").textContent = "-";
+      }
+
+      renderRadar(list);
+
+      const ul = document.getElementById("flight-list");
+      ul.innerHTML = "";
+      list.slice(0, 80).forEach((f) => {
+        const li = document.createElement("li");
+        li.className = "flight-item" + (f.id === selectedId ? " active" : "");
+        const phase = f.vr > 1.5 ? "Tırmanıyor ↑" : f.vr < -1.5 ? "Alçalıyor ↓" : "Düz Uçuş →";
+        li.innerHTML = `
+          <div class="fi-top">
+            <span class="fi-code">${f.callsign}</span>
+            <span class="fi-phase">${phase}</span>
+          </div>
+          <div class="fi-airline">${f.airline}</div>
+          <div class="fi-meta">
+            <span>İrtifa: ${fmtAlt(f.altM)}</span>
+            <span>Hız: ${fmtSpd(f.spdMs)}</span>
+          </div>
+        `;
+        li.onclick = () => {
+          selectedId = f.id;
+          render();
+        };
+        ul.appendChild(li);
+      });
+
+      const sel = flights.find((f) => f.id === selectedId);
+      const card = document.getElementById("detail-card");
+      if (!sel) {
+        card.classList.add("hidden");
+      } else {
+        const mach = (sel.spdMs / 300).toFixed(2);
+        const near = nearestAirport(sel.lat, sel.lon);
+        document.getElementById("dc-call").textContent = sel.callsign;
+        document.getElementById("dc-air").textContent = `${sel.airline} • ${sel.lat.toFixed(2)}°N, ${sel.lon.toFixed(2)}°E`;
+        document.getElementById("dc-icao").textContent = `${sel.id.toUpperCase()} / ${sel.squawk}`;
+        document.getElementById("dc-country").textContent = sel.country;
+        document.getElementById("dc-alt").textContent = fmtAlt(sel.altM);
+        document.getElementById("dc-spd").textContent = `${fmtSpd(sel.spdMs)} (M ${mach})`;
+        document.getElementById("dc-hdg").textContent = Math.round(sel.hdg) + "°";
+        document.getElementById("dc-vr").textContent = (sel.vr >= 0 ? "+" : "") + sel.vr.toFixed(1) + " m/s";
+        document.getElementById("dc-near").textContent = `📍 En Yakın Havalimanı: ${near.ap.code} (${near.ap.name}) — ${near.km} km`;
+        card.classList.remove("hidden");
+      }
+    }
+
+    // Zoom & Sürükle Kontrolleri
+    document.getElementById("zoom-in").onclick = () => { view.scale = Math.min(3.5, view.scale * 1.25); render(); };
+    document.getElementById("zoom-out").onclick = () => { view.scale = Math.max(0.7, view.scale / 1.25); render(); };
+    document.getElementById("zoom-reset").onclick = () => { view = { scale: 1, tx: 0, ty: 0 }; render(); };
+
+    svgEl.addEventListener("mousedown", (e) => {
+      dragging = true;
+      dragStart = { x: e.clientX - view.tx, y: e.clientY - view.ty };
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      view.tx = e.clientX - dragStart.x;
+      view.ty = e.clientY - dragStart.y;
+      render();
+    });
+    window.addEventListener("mouseup", () => { dragging = false; });
+
+    // Olay Dinleyicileri
+    document.getElementById("search-input").addEventListener("input", render);
+    document.getElementById("filter-select").addEventListener("change", render);
+    document.getElementById("live-btn").addEventListener("click", loadLiveApi);
+    document.getElementById("sim-btn").addEventListener("click", () => startSim(false));
+    document.getElementById("dc-close").addEventListener("click", () => { selectedId = null; render(); });
+
+    document.getElementById("unit-btn").addEventListener("click", (e) => {
+      aviationUnits = !aviationUnits;
+      e.target.textContent = aviationUnits ? "Birim: Havacılık" : "Birim: Metrik";
+      render();
+    });
+
+    document.getElementById("analytics-btn").addEventListener("click", () => {
+      const list = getFiltered();
+      const total = Math.max(1, list.length);
+      const low = list.filter((f) => f.altM <= 4000).length;
+      const mid = list.filter((f) => f.altM > 4000 && f.altM <= 9000).length;
+      const high = list.filter((f) => f.altM > 9000).length;
+
+      const altHtml = [
+        ["< 4.000 m", low, "#f59e0b"],
+        ["4.000 – 9.000 m", mid, "#22c55e"],
+        ["> 9.000 m", high, "#38bdf8"]
+      ].map(([lbl, cnt, col]) => `
+        <div class="bar-row">
+          <div class="bar-label"><span>${lbl}</span><strong>${cnt} uçak</strong></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(cnt / total) * 100}%;background:${col}"></div></div>
+        </div>
+      `).join("");
+      document.getElementById("alt-bars").innerHTML = altHtml;
+
+      const counts = {};
+      list.forEach((f) => { counts[f.airline] = (counts[f.airline] || 0) + 1; });
+      const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      document.getElementById("airline-bars").innerHTML = top.map(([name, cnt]) => `
+        <div class="bar-row">
+          <div class="bar-label"><span>${name}</span><strong>${cnt}</strong></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(cnt / total) * 100}%"></div></div>
+        </div>
+      `).join("");
+
+      document.getElementById("analytics-modal").classList.remove("hidden");
+    });
+
+    document.getElementById("am-close").addEventListener("click", () => {
+      document.getElementById("analytics-modal").classList.add("hidden");
+    });
+
+    document.getElementById("csv-btn").addEventListener("click", () => {
+      const nl = String.fromCharCode(10);
+      const rows = getFiltered().map((f) =>
+        [f.callsign, '"' + f.airline + '"', f.lat.toFixed(4), f.lon.toFixed(4), Math.round(f.altM), Math.round(f.spdMs * 3.6)].join(",")
+      );
+      const blob = new Blob(["Callsign,Airline,Lat,Lon,Alt_m,Speed_kmh" + nl + rows.join(nl)], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "skyradar-tr.csv";
+      a.click();
+    });
+
+    // Başlat
+    loadLiveApi();
+  </script>
+</body>
+</html>
